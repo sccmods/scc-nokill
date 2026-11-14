@@ -258,9 +258,11 @@ void Refresh(BYTE* mm) {
 // ---------------------------------------------------------------------------------------------
 // Hooks
 // ---------------------------------------------------------------------------------------------
+// Detection is tracked in both modes even while one is switched off, so turning it on mid-area
+// still knows the area was detected.
 int __fastcall Hook_Tick(BYTE* mm, void* edx, float dt, int type) {
     int r = reinterpret_cast<TickFn>(FN_Tick)(mm, edx, dt, type);
-    if (ModeEnabled(ModeOf(mm))) {
+    if (ModeOf(mm) >= 0) {
         __try {
             Refresh(mm);
         } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -402,12 +404,15 @@ void HudDisplayStatus(BYTE* hud, int show) {
     reinterpret_cast<StrDtorFn>(FN_StrDtor1)(path, nullptr);
 }
 
-// True when killing is not needed to move on from the current area.
+// True when killing is not needed to move on from the current area. Read-only: HideEnemyCount is a
+// local setting, so the HUD must never change the area state the gate decision reads.
 bool KillsOptional(BYTE* mm) {
     if (!mm || !ModeEnabled(ModeOf(mm))) return false;
     if (U32(mm, MM_Flags) & 1) return false;  // match over
-    Refresh(mm);
-    return !g_area.detected && !IsFinalBB(mm);
+    int bb = CurrentBB();
+    bool same = g_area.mm == mm && g_area.bb == bb;
+    if ((same && g_area.detected) || AlarmRaised(mm, bb)) return false;
+    return !IsFinalBB(mm);
 }
 
 void __fastcall Hook_HudUpdate(BYTE* hud, void* edx, float dt) {
@@ -535,20 +540,24 @@ bool Verify() {
 }
 
 bool g_modePatched[2];  // per mode (0 Hunter, 1 Infiltration): its vtable slots point to the hooks
+bool g_tickPatched[2];  // per mode: its Tick slot (patched for both modes, so detection is always tracked)
 
 // Patches the slots of every enabled mode that is not patched yet (the hooks check the mode setting
-// themselves, so a mode switched off later is simply passed through). Safe to call again.
+// themselves, so a mode switched off later is simply passed through), and both modes' Tick. Safe to
+// call again.
 bool Install() {
     if (!Verify()) return false;
     g_origGate[0] = reinterpret_cast<GateFn>(FN_HunterGate);
     g_origGate[1] = reinterpret_cast<GateFn>(FN_StealthGate);
     for (int mode = 0; mode < 2; ++mode) {
-        if (g_modePatched[mode] || !ModeEnabled(mode)) continue;
         for (const Slot& s : kSlots) {
             if ((s.vt == VT_HunterMM ? 0 : 1) != mode) continue;
+            bool tick = s.slot == SLOT_Tick;
+            if (tick ? g_tickPatched[mode] : (g_modePatched[mode] || !ModeEnabled(mode))) continue;
             if (!PatchSlot(s.vt, s.slot, s.expected, s.repl)) return false;
+            if (tick) g_tickPatched[mode] = true;
         }
-        g_modePatched[mode] = true;
+        if (ModeEnabled(mode)) g_modePatched[mode] = true;
     }
     if (g_cfg.hideEnemyCount) InstallHud();
     return true;

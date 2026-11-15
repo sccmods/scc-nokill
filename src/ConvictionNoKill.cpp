@@ -249,7 +249,7 @@ struct AreaState {
     bool detected = false;
     bool loggedOpen = false;
     BYTE* partOpened = nullptr;  // multi-part spawner whose part the mod finished early
-    BYTE* leftSp = nullptr;      // guards of the previous part, out of leftSp's list, killed once its count is set
+    BYTE* leftSp = nullptr;      // guards of a previous part, out of leftSp's list, killed at the area's gate
     int nLeft = 0;
     BYTE* left[64];
 };
@@ -388,19 +388,8 @@ BYTE* MultiSpawnerOf(BYTE* mm, int bb) {
     return sp && *reinterpret_cast<DWORD*>(sp) == VT_MultiBBHunterSpawner ? sp : nullptr;
 }
 
-// Every MM tick: finish a non-final part early while undetected; kill the previous part's guards once the
-// new part has set its count (state 0 done), so their deaths never bring the count to 0 on their own.
+// Every MM tick: finish a non-final part early while undetected.
 void Parts(BYTE* mm) {
-    if (g_area.nLeft) {
-        BYTE* sp = g_area.leftSp;
-        if (MultiSpawnerOf(mm, g_area.bb) != sp) {
-            g_area.nLeft = 0;
-        } else if (*(sp + SP_State) != 0) {
-            int n = g_area.nLeft;
-            g_area.nLeft = 0;
-            Log("Area %d: next part started, %d guards left behind removed", g_area.bb, KillPawns(g_area.left, n));
-        }
-    }
     int mode = ModeOf(mm);
     if (!ModeEnabled(mode) || g_area.detected || (U32(mm, MM_Flags) & 1)) return;
     BYTE* sp = MultiSpawnerOf(mm, g_area.bb);
@@ -436,12 +425,31 @@ void OnPartReset(BYTE* sp) {
     int n = CopyPawns(sp, pawns, 64);
     if (n <= 0) return;
     auto remove = reinterpret_cast<ArrayRemoveFn>(FN_ArrayRemove);
-    g_area.nLeft = 0;
     g_area.leftSp = sp;
-    for (int i = 0; i < n; ++i) {
-        // Out of the list now, so the next part's wave is full size; killed after its count is set.
-        if (remove(sp + SP_Pawns, nullptr, &pawns[i]) > 0) g_area.left[g_area.nLeft++] = pawns[i];
+    int taken = 0;
+    for (int i = 0; i < n && g_area.nLeft < 64; ++i) {
+        // Out of the list, so the next part's wave is full size and they don't count; killed at the gate,
+        // out of sight. Out of the list their deaths never reach the count.
+        if (remove(sp + SP_Pawns, nullptr, &pawns[i]) > 0) {
+            g_area.left[g_area.nLeft++] = pawns[i];
+            ++taken;
+        }
     }
+    Log("Area %d: next part started, %d guards left behind (removed at the gate)", g_area.bb, taken);
+}
+
+// Kills the guards taken out of a previous part, skipping any address now back in the spawner's list
+// (a freed pawn's memory reused by a new guard).
+void KillLeftBehind(BYTE* mm) {
+    int n = g_area.nLeft;
+    g_area.nLeft = 0;
+    if (!n) return;
+    BYTE* live[256];
+    int nl = g_area.leftSp == MultiSpawnerOf(mm, g_area.bb) ? CopyPawns(g_area.leftSp, live, 256) : 0;
+    for (int i = 0; i < n; ++i)
+        for (int j = 0; j < nl; ++j)
+            if (g_area.left[i] == live[j]) g_area.left[i] = nullptr;
+    Log("Area %d: %d guards left behind in an earlier part removed", g_area.bb, KillPawns(g_area.left, n));
 }
 
 void __fastcall Hook_PartReset(BYTE* sp, void* edx) {
@@ -456,11 +464,12 @@ void __fastcall Hook_PartReset(BYTE* sp, void* edx) {
 void OnGate(int mode, BYTE* mm, BYTE* gate) {
     if (!ModeEnabled(mode)) return;
     __try {
-        if (I32(mm, MM_Remaining) <= 0) return;
         int cur = CurrentBB();
         BYTE* side = *reinterpret_cast<BYTE**>(gate + GATE_TargetSide);
         int next = side ? I32(side, HOLD_BlackBoxId) : -1;
         if (next <= cur) return;  // backwards, or not a black box change
+        if (g_area.mm == mm && g_area.bb == cur && g_cfg.removeGuards) KillLeftBehind(mm);
+        if (I32(mm, MM_Remaining) <= 0) return;
         Log("Gate %p: area %d -> %d with %d enemies alive", gate, cur, next, I32(mm, MM_Remaining));
         SkipArea(mm, cur);
     } __except (EXCEPTION_EXECUTE_HANDLER) {

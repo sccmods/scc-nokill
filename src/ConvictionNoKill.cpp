@@ -10,6 +10,10 @@
 //     the game's own code path, the next area's guards spawn as usual, and the game's no-backtrack gates
 //     stop you going back.
 //   * The final area (no gate leads further) is vanilla: clear it to win.
+//   * Some areas are split in parts by one spawner (a multi-part spawner): the next part's doors and
+//     scripts wait for the spawner's "part finished" event, which the game only raises once every guard
+//     of the part is dead. While undetected, the mod raises it at once, so those doors open. When the
+//     next part starts, the guards left behind are removed (RemovePreviousGuards), as at a gate.
 //   * Optionally (HideEnemyCountUnlessRequired), the HUD's enemies-remaining panel is only shown where
 //     kills are required: the final area, or a Hunter area you were detected in.
 //
@@ -67,6 +71,13 @@ constexpr DWORD FN_LevelInfo = 0x005817C7;        // EchelonLevelInfo* __cdecl()
 constexpr DWORD FN_PawnKill = 0x0055558D;         // void __thiscall(pawn, killer, type, react, int)
 constexpr DWORD FN_SpawnerSetEnabled = 0x006AFE7A;
 constexpr DWORD VT_MultiBBHunterSpawner = 0x0104E71C;
+constexpr DWORD FN_MultiPartFinished = 0x006B09FA;  // MultiBB vf+0x4DC: non-final part -> flag 0x1000 + event
+constexpr DWORD FN_MultiReset = 0x006B09C1;         // MultiBB vf+0x4E8: ResetECoopSpawner (after vf+0x4EC IsFinalBB)
+constexpr DWORD FN_ArrayRemove = 0x00824DB6;        // int __thiscall TArray::RemoveItem(array, const T*)
+constexpr DWORD VSLOT_PartFinished = 0x4DC;
+constexpr DWORD VSLOT_Reset = 0x4E8;
+constexpr DWORD SP_State = 0x388;      // byte: 0 init (sets the wave and count), 5 wait, 1 initial spawn, 2-4 running
+constexpr DWORD SP_Finished = 0x1000;  // SP_Flags: part / spawner finished event sent
 
 constexpr DWORD MM_Remaining = 0x450;
 constexpr DWORD MM_Flags = 0x398;
@@ -128,6 +139,15 @@ const Sig kSigs[] = {
     {0x004C23E3, "F6 83 58 0A 00 00 08", "pawn+0xA58 alive bit"},
 };
 
+// Multi-part areas. A mismatch only disables this part.
+const Sig kPartSigs[] = {
+    {FN_MultiPartFinished, "F6 81 E8 04 00 00 01 74 05 E9 C7 CA FF FF 81 89 8C 03 00 00 00 10 00 00", "MultiBBSpawner::PartFinished"},
+    {FN_MultiReset, "56 57 8B F9 8D B7 8C 03 00 00 83 26 FD E8", "MultiBBSpawner::Reset"},
+    {FN_ArrayRemove, "53 56 8B F1 8B 5E 04 57 33 FF 85 DB 7E 20 8B 06", "TArray::RemoveItem"},
+    {0x006ADFCC, "66 F7 86 8C 03 00 00 00 10 75 1C 39 9E 34 04 00 00 75 14 39 9E 90 03 00 00", "spawner finished when 0x1000 clear, no pawn, no pool"},
+    {0x006B096C, "80 BE 88 03 00 00 00", "spawner+0x388 state"},
+};
+
 // Only needed for HideEnemyCountUnlessRequired.
 const Sig kHudSigs[] = {
     {FN_HudUpdate, "55 8B EC 83 EC 70 56 57 8B F1 33 FF 39 7E 28 0F", "FlashHudHunter::Update (hud+0x28 ready)"},
@@ -176,6 +196,8 @@ using NextBBFn = BYTE*(__fastcall*)(BYTE* mm, void*, int bb);
 using BBSpawnerFn = BYTE*(__fastcall*)(BYTE* mm, void*, int bb);
 using LevelInfoFn = BYTE*(__cdecl*)();
 using KillFn = void(__fastcall*)(BYTE* pawn, void*, void* killer, int type, int react, int unk);
+using SpawnerFn = void(__fastcall*)(BYTE* sp, void*);
+using ArrayRemoveFn = int(__fastcall*)(void* array, void*, BYTE* const* item);
 
 // Originals, per mode (index 0 = Hunter, 1 = Infiltration).
 GateFn g_origGate[2];
@@ -226,6 +248,10 @@ struct AreaState {
     float time = 0.0f;
     bool detected = false;
     bool loggedOpen = false;
+    BYTE* partOpened = nullptr;  // multi-part spawner whose part the mod finished early
+    BYTE* leftSp = nullptr;      // guards of the previous part, out of leftSp's list, killed once its count is set
+    int nLeft = 0;
+    BYTE* left[64];
 };
 AreaState g_area;
 
@@ -258,6 +284,9 @@ void Refresh(BYTE* mm) {
 // ---------------------------------------------------------------------------------------------
 // Hooks
 // ---------------------------------------------------------------------------------------------
+bool g_partHooked = false;
+void Parts(BYTE* mm);
+
 // Detection is tracked in both modes even while one is switched off, so turning it on mid-area
 // still knows the area was detected.
 int __fastcall Hook_Tick(BYTE* mm, void* edx, float dt, int type) {
@@ -265,6 +294,7 @@ int __fastcall Hook_Tick(BYTE* mm, void* edx, float dt, int type) {
     if (ModeOf(mm) >= 0) {
         __try {
             Refresh(mm);
+            if (g_partHooked) Parts(mm);
         } __except (EXCEPTION_EXECUTE_HANDLER) {
         }
     }
@@ -288,35 +318,48 @@ bool __fastcall Hook_CanOpenGates(BYTE* mm, void* edx) {
     }
 }
 
+// Copies the spawner's live pawn list (it shrinks when a death is handled). Returns the count, -1 if unreadable.
+int CopyPawns(BYTE* sp, BYTE** out, int max) {
+    __try {
+        BYTE** data = *reinterpret_cast<BYTE***>(sp + SP_Pawns);
+        int n = I32(sp, SP_Pawns + 4);
+        if (n > max) n = max;
+        if (n < 0) n = 0;
+        for (int i = 0; i < n; ++i) out[i] = data[i];
+        return n;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+
+// Kills living pawns the way UESEQJobKill does (no killer, no reaction). Returns how many.
+int KillPawns(BYTE* const* pawns, int n) {
+    int killed = 0;
+    for (int i = 0; i < n; ++i) {
+        BYTE* p = pawns[i];
+        if (!p) continue;
+        // The checks are inside the __try too: a stale pawn only skips that pawn.
+        __try {
+            if (VtSlot(p, VSLOT_PawnKill) != FN_PawnKill || !(U32(p, PAWN_Flags) & 8)) continue;
+            reinterpret_cast<KillFn>(FN_PawnKill)(p, nullptr, nullptr, 2, 0, 0);
+            ++killed;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            Log("Kill of pawn %p faulted", p);
+        }
+    }
+    return killed;
+}
+
 // Kills the area's remaining guards and lets the game register the area as cleared.
 void SkipArea(BYTE* mm, int bb) {
     BYTE* sp = SpawnerOf(mm, bb);
     int killed = 0;
     if (sp && g_cfg.removeGuards) {
         I32(sp, SP_PendingWave) = 0;  // no wave is owed for these deaths
-        BYTE** data = *reinterpret_cast<BYTE***>(sp + SP_Pawns);
-        int n = I32(sp, SP_Pawns + 4);
         BYTE* pawns[256];
-        if (n > 256) n = 256;
-        if (n < 0) n = 0;
-        __try {
-            for (int i = 0; i < n; ++i) pawns[i] = data[i];  // the array shrinks if a death is handled at once
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            Log("Area %d: unreadable pawn list; guards left in place", bb);
-            n = 0;
-        }
-        for (int i = 0; i < n; ++i) {
-            BYTE* p = pawns[i];
-            if (!p) continue;
-            // The checks are inside the __try too: a stale pawn only skips that pawn, never the count below.
-            __try {
-                if (VtSlot(p, VSLOT_PawnKill) != FN_PawnKill || !(U32(p, PAWN_Flags) & 8)) continue;
-                reinterpret_cast<KillFn>(FN_PawnKill)(p, nullptr, nullptr, 2, 0, 0);
-                ++killed;
-            } __except (EXCEPTION_EXECUTE_HANDLER) {
-                Log("Kill of pawn %p faulted", p);
-            }
-        }
+        int n = CopyPawns(sp, pawns, 256);
+        if (n < 0) Log("Area %d: unreadable pawn list; guards left in place", bb);
+        else killed = KillPawns(pawns, n);
     } else if (!sp) {
         Log("Area %d: no spawner found; guards left in place", bb);
     }
@@ -329,6 +372,85 @@ void SkipArea(BYTE* mm, int bb) {
         reinterpret_cast<SetRemainingFn>(FN_SetRemaining)(mm, nullptr, 0, multiNonFinal ? 0 : 1);
     }
     Log("Area %d skipped: %d guards removed, counter %d -> %d", bb, killed, left, I32(mm, MM_Remaining));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Multi-part areas (one AECoopMultiBBHunterSpawner reused for several parts of a black box)
+// ---------------------------------------------------------------------------------------------
+// The spawner's check (0x6ADEB1) calls vf+0x4DC once no pawn is alive and no reinforcement is left. For a
+// non-final part (spawner+0x4E8 bit0 clear) that is 0x6B09FA: flag 0x1000 + event
+// ECOOPSPAWNER_FINISHED_MINI_BB, which the level script waits for to open the next part (e.g. doors), then
+// ResetECoopSpawner (vf+0x4EC IsFinalBB, vf+0x4E8 reset 0x6B09C1) starts the next part. The reset keeps
+// the live pawn list, and the next part's first wave is capped by max active minus live pawns (0x6AD807).
+
+BYTE* MultiSpawnerOf(BYTE* mm, int bb) {
+    BYTE* sp = SpawnerOf(mm, bb);
+    return sp && *reinterpret_cast<DWORD*>(sp) == VT_MultiBBHunterSpawner ? sp : nullptr;
+}
+
+// Every MM tick: finish a non-final part early while undetected; kill the previous part's guards once the
+// new part has set its count (state 0 done), so their deaths never bring the count to 0 on their own.
+void Parts(BYTE* mm) {
+    if (g_area.nLeft) {
+        BYTE* sp = g_area.leftSp;
+        if (MultiSpawnerOf(mm, g_area.bb) != sp) {
+            g_area.nLeft = 0;
+        } else if (*(sp + SP_State) != 0) {
+            int n = g_area.nLeft;
+            g_area.nLeft = 0;
+            Log("Area %d: next part started, %d guards left behind removed", g_area.bb, KillPawns(g_area.left, n));
+        }
+    }
+    int mode = ModeOf(mm);
+    if (!ModeEnabled(mode) || g_area.detected || (U32(mm, MM_Flags) & 1)) return;
+    BYTE* sp = MultiSpawnerOf(mm, g_area.bb);
+    if (!sp || (U32(sp, SP_IsFinalBB) & 1)) return;
+    DWORD f = U32(sp, SP_Flags);
+    BYTE st = *(sp + SP_State);
+    if (!(f & 1) || (f & SP_Finished) || st < 2 || st > 4 || I32(sp, SP_Pawns + 4) <= 0) return;
+    if (VtSlot(sp, VSLOT_PartFinished) != FN_MultiPartFinished) return;
+    reinterpret_cast<SpawnerFn>(FN_MultiPartFinished)(sp, nullptr);
+    g_area.partOpened = sp;
+    Log("Area %d: undetected, part finished early with %d guards alive", g_area.bb, I32(sp, SP_Pawns + 4));
+}
+
+void OnPartReset(BYTE* sp) {
+    BYTE* mm = *reinterpret_cast<BYTE**>(MM_Global);
+    if (ModeOf(mm) < 0) return;
+    Refresh(mm);  // before the reset clears the alarm
+    if (MultiSpawnerOf(mm, g_area.bb) != sp) return;
+    bool early = g_area.partOpened == sp;
+    g_area.partOpened = nullptr;
+    if (!early) {
+        // Vanilla: the part was cleared, and the reset clears its detection; the next part starts fresh.
+        if (g_area.detected) Log("Area %d: part cleared, next part starts undetected", g_area.bb);
+        g_area.detected = false;
+        return;
+    }
+    if (g_area.detected) {
+        Log("Area %d: detected after the part was finished early; its guards stay", g_area.bb);
+        return;
+    }
+    if (!ModeEnabled(ModeOf(mm)) || !g_cfg.removeGuards) return;
+    BYTE* pawns[64];
+    int n = CopyPawns(sp, pawns, 64);
+    if (n <= 0) return;
+    auto remove = reinterpret_cast<ArrayRemoveFn>(FN_ArrayRemove);
+    g_area.nLeft = 0;
+    g_area.leftSp = sp;
+    for (int i = 0; i < n; ++i) {
+        // Out of the list now, so the next part's wave is full size; killed after its count is set.
+        if (remove(sp + SP_Pawns, nullptr, &pawns[i]) > 0) g_area.left[g_area.nLeft++] = pawns[i];
+    }
+}
+
+void __fastcall Hook_PartReset(BYTE* sp, void* edx) {
+    __try {
+        OnPartReset(sp);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        Log("Part reset hook faulted");
+    }
+    reinterpret_cast<SpawnerFn>(FN_MultiReset)(sp, edx);
 }
 
 void OnGate(int mode, BYTE* mm, BYTE* gate) {
@@ -496,6 +618,26 @@ void InstallHud() {
     Log(g_hudHooked ? "HUD hook installed" : "HUD hook failed");
 }
 
+// Optional part, tried once with the main hooks: a mismatch only leaves multi-part areas vanilla.
+bool g_partTried = false;
+
+void InstallParts() {
+    if (g_partTried) return;
+    g_partTried = true;
+    for (const Sig& s : kPartSigs) {
+        if (!CheckBytes(s.va, s.hex)) {
+            Log("Signature mismatch at %08lX (%s); multi-part areas left unchanged", s.va, s.what);
+            return;
+        }
+    }
+    if (*reinterpret_cast<DWORD*>(VT_MultiBBHunterSpawner + VSLOT_PartFinished) != FN_MultiPartFinished) {
+        Log("MultiBB spawner slot mismatch; multi-part areas left unchanged");
+        return;
+    }
+    g_partHooked = PatchSlot(VT_MultiBBHunterSpawner, VSLOT_Reset, FN_MultiReset, reinterpret_cast<void*>(&Hook_PartReset));
+    Log(g_partHooked ? "Multi-part hook installed" : "Multi-part hook failed");
+}
+
 struct Slot { DWORD vt, slot, expected; void* repl; };
 const Slot kSlots[] = {
     {VT_HunterMM, SLOT_Tick, FN_Tick, reinterpret_cast<void*>(&Hook_Tick)},
@@ -559,6 +701,7 @@ bool Install() {
         }
         if (ModeEnabled(mode)) g_modePatched[mode] = true;
     }
+    InstallParts();
     if (g_cfg.hideEnemyCount) InstallHud();
     return true;
 }

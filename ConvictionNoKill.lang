@@ -2,16 +2,16 @@
 # One group per English text (en=...), then each language. check-ini lists what is missing.
 
 en=NO KILL REQUIRED
-fr=ÉLIMINATIONS FACULTATIVES
-it=NESSUNA UCCISIONE RICHIESTA
+fr=SANS TOUT TUER
+it=SENZA UCCIDERE TUTTI
 de=KEIN TÖTEN NÖTIG
 es=SIN MATAR A TODOS
 nb=DREPING IKKE PÅKREVD
 nl=DODEN NIET VEREIST
 sv=INGET DÖDANDE KRÄVS
 da=INGEN DRAB PÅKRÆVET
-ru=УБИВАТЬ НЕ ОБЯЗАТЕЛЬНО
-uk=БЕЗ ОБОВ’ЯЗКОВИХ ВБИВСТВ
+ru=МОЖНО НЕ УБИВАТЬ
+uk=МОЖНА НЕ ВБИВАТИ
 zh=无需全歼
 ar=القتل غير مطلوب
 

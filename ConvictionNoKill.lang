@@ -13,7 +13,6 @@ da=UDEN AT DRÆBE ALLE
 ru=МОЖНО НЕ УБИВАТЬ
 uk=МОЖНА НЕ ВБИВАТИ
 zh=无需全歼
-ar=القتل غير مطلوب
 
 en=Pass areas without killing everyone.
 fr=Passez les zones sans tuer tout le monde.
@@ -27,7 +26,6 @@ da=Klar områder uden at dræbe alle.
 ru=Проходите зоны, не убивая всех.
 uk=Проходьте зони, не вбиваючи всіх.
 zh=不必消灭所有人即可通过区域。
-ar=اجتياز المناطق دون قتل الجميع.
 
 en=IN HUNTER
 fr=EN CHASSEUR
@@ -41,7 +39,6 @@ da=I JÆGER
 ru=В «ОХОТНИКЕ»
 uk=У РЕЖИМІ МИСЛИВЕЦЬ
 zh=猎人模式中
-ar=في الصياد
 
 en=Hunter areas can be passed without killing, if unseen.
 fr=Les zones de Chasseur se passent sans tuer, si vous n'êtes pas vu.
@@ -55,7 +52,6 @@ da=Områder i Jæger kan klares uden drab, hvis du ikke bliver set.
 ru=Зоны «Охотника» можно пройти без убийств, если вас не заметили.
 uk=Зони в режимі Мисливець можна пройти без вбивств, якщо вас не помітили.
 zh=若未被发现，猎人模式的区域可不击杀通过。
-ar=يمكن اجتياز مناطق الصياد دون قتل إن لم يرك أحد.
 
 en=IN INFILTRATION
 fr=EN INFILTRATION
@@ -69,7 +65,6 @@ da=I INFILTRATION
 ru=В «ПРОНИКНОВЕНИИ»
 uk=У РЕЖИМІ ПРОНИКНЕННЯ
 zh=渗透模式中
-ar=في التسلل
 
 en=Infiltration areas can be passed without killing.
 fr=Les zones d'Infiltration se passent sans tuer.
@@ -83,7 +78,6 @@ da=Områder i Infiltration kan klares uden drab.
 ru=Зоны «Проникновения» можно пройти без убийств.
 uk=Зони в режимі Проникнення можна пройти без вбивств.
 zh=渗透模式的区域可不击杀通过。
-ar=يمكن اجتياز مناطق التسلل دون قتل.
 
 en=REMOVE GUARDS LEFT BEHIND
 fr=RETIRER LES GARDES DÉPASSÉS
@@ -97,7 +91,6 @@ da=FJERN EFTERLADTE VAGTER
 ru=УБИРАТЬ ОСТАВЛЕННЫХ ОХРАННИКОВ
 uk=ПРИБИРАТИ ПРОЙДЕНИХ ОХОРОНЦІВ
 zh=移除遗留守卫
-ar=إزالة الحراس المتروكين
 
 en=Guards you sneak past don't follow you.
 fr=Les gardes que vous contournez ne vous suivent pas.
@@ -111,7 +104,6 @@ da=Vagter, du sniger dig forbi, følger ikke efter dig.
 ru=Охранники, мимо которых вы прокрались, не идут следом.
 uk=Охоронці, повз яких ви прокралися, не йдуть за вами.
 zh=你潜行绕过的守卫不会跟来。
-ar=الحراس الذين تتجاوزهم خفية لا يلحقون بك.
 
 en=HIDE ENEMY COUNTER
 fr=MASQUER LE COMPTEUR ENNEMI
@@ -125,7 +117,6 @@ da=SKJUL FJENDETÆLLER
 ru=СКРЫТЬ СЧЕТЧИК ВРАГОВ
 uk=СХОВАТИ ЛІЧИЛЬНИК ВОРОГІВ
 zh=隐藏敌人计数
-ar=إخفاء عداد الأعداء
 
 en=Enemy count only shows where you must kill.
 fr=Le nombre d'ennemis ne s'affiche que là où vous devez tuer.
@@ -139,4 +130,3 @@ da=Antallet af fjender vises kun, hvor du skal dræbe.
 ru=Счетчик врагов виден только там, где убивать обязательно.
 uk=Лічильник ворогів видно лише там, де треба вбивати.
 zh=仅在必须击杀的地方显示敌人数。
-ar=يظهر عدد الأعداء فقط حيث يجب عليك القتل.

@@ -1,4 +1,5 @@
-// ConvictionNoKill - Ultimate ASI Loader plugin for Splinter Cell: Conviction (PC, Conviction_game.exe 1.04).
+// ConvictionNoKill - Ultimate ASI Loader plugin for Splinter Cell: Conviction (PC, Conviction_game.exe retail 1.04
+// and the Ubisoft Connect 2015 build; addresses in the comments below are retail).
 //
 // Deniable Ops Hunter and Infiltration without having to kill anyone:
 //   * While you stay undetected in an area, its exit gate opens even though enemies are still alive.
@@ -51,29 +52,30 @@ namespace {
 // ---------------------------------------------------------------------------------------------
 // Game addresses (Conviction_game.exe, image base 0x400000, no ASLR)
 // ---------------------------------------------------------------------------------------------
-constexpr DWORD VT_HunterMM = 0x00FF2E74;
-constexpr DWORD VT_StealthMM = 0x00FF3414;
+// scc::VA(retail 1.04, Ubisoft Connect 2015): the running build's address, 0 on any other build.
+const DWORD VT_HunterMM = scc::VA(0x00FF2E74, 0x00FF2EAC);
+const DWORD VT_StealthMM = scc::VA(0x00FF3414, 0x00FF344C);
 
 constexpr DWORD SLOT_Tick = 0xA4;
 constexpr DWORD SLOT_CanOpenGates = 0x504;
 constexpr DWORD SLOT_OnGateSwitched = 0x508;
 constexpr DWORD SLOT_SetRemaining = 0x4E8;
 
-constexpr DWORD FN_Tick = 0x005536AD;
-constexpr DWORD FN_CanOpenGates = 0x00553772;
-constexpr DWORD FN_HunterGate = 0x00553852;
-constexpr DWORD FN_StealthGate = 0x00553C13;
-constexpr DWORD FN_SetRemaining = 0x00553724;
-constexpr DWORD FN_CurrentBlackBox = 0x00550A93;  // int __cdecl()
-constexpr DWORD FN_NextBlackBox = 0x00550E31;     // HoldVolume* __thiscall(mm, int bb)  (-1 = current)
-constexpr DWORD FN_BlackBoxSpawner = 0x00550EA7;  // Actor* __thiscall(mm, int bb)
-constexpr DWORD FN_LevelInfo = 0x005817C7;        // EchelonLevelInfo* __cdecl()
-constexpr DWORD FN_PawnKill = 0x0055558D;         // void __thiscall(pawn, killer, type, react, int)
-constexpr DWORD FN_SpawnerSetEnabled = 0x006AFE7A;
-constexpr DWORD VT_MultiBBHunterSpawner = 0x0104E71C;
-constexpr DWORD FN_MultiPartFinished = 0x006B09FA;  // MultiBB vf+0x4DC: non-final part -> flag 0x1000 + event
-constexpr DWORD FN_MultiReset = 0x006B09C1;         // MultiBB vf+0x4E8: ResetECoopSpawner (after vf+0x4EC IsFinalBB)
-constexpr DWORD FN_ArrayRemove = 0x00824DB6;        // int __thiscall TArray::RemoveItem(array, const T*)
+const DWORD FN_Tick = scc::VA(0x005536AD, 0x00553DEA);
+const DWORD FN_CanOpenGates = scc::VA(0x00553772, 0x00553EAF);
+const DWORD FN_HunterGate = scc::VA(0x00553852, 0x00553F8F);
+const DWORD FN_StealthGate = scc::VA(0x00553C13, 0x00554350);
+const DWORD FN_SetRemaining = scc::VA(0x00553724, 0x00553E61);
+const DWORD FN_CurrentBlackBox = scc::VA(0x00550A93, 0x005511D7);  // int __cdecl()
+const DWORD FN_NextBlackBox = scc::VA(0x00550E31, 0x0055156E);     // HoldVolume* __thiscall(mm, int bb)  (-1 = current)
+const DWORD FN_BlackBoxSpawner = scc::VA(0x00550EA7, 0x005515E4);  // Actor* __thiscall(mm, int bb)
+const DWORD FN_LevelInfo = scc::VA(0x005817C7, 0x00581D3F);        // EchelonLevelInfo* __cdecl()
+const DWORD FN_PawnKill = scc::VA(0x0055558D, 0x00555CB1);         // void __thiscall(pawn, killer, type, react, int)
+const DWORD FN_SpawnerSetEnabled = scc::VA(0x006AFE7A, 0x006B011E);
+const DWORD VT_MultiBBHunterSpawner = scc::VA(0x0104E71C, 0x0104E784);
+const DWORD FN_MultiPartFinished = scc::VA(0x006B09FA, 0x006B0C9E);  // MultiBB vf+0x4DC: non-final part -> flag 0x1000 + event
+const DWORD FN_MultiReset = scc::VA(0x006B09C1, 0x006B0C65);         // MultiBB vf+0x4E8: ResetECoopSpawner (after vf+0x4EC IsFinalBB)
+const DWORD FN_ArrayRemove = scc::VA(0x00824DB6, 0x00547B5B);        // int __thiscall TArray::RemoveItem(array, const T*)
 constexpr DWORD VSLOT_PartFinished = 0x4DC;
 constexpr DWORD VSLOT_Reset = 0x4E8;
 constexpr DWORD SP_State = 0x388;      // byte: 0 init (sets the wave and count), 5 wait, 1 initial spawn, 2-4 running
@@ -94,16 +96,16 @@ constexpr DWORD VSLOT_SetEnabled = 0x490;
 constexpr DWORD VSLOT_PawnKill = 0x5E0;
 
 // FlashHudHunter: the Hunter / Infiltration HUD element ("HunterMod.HunterStatus" = enemies remaining).
-constexpr DWORD MM_Global = 0x0141E8FC;
-constexpr DWORD VT_FlashHudHunter = 0x011B70E4;
+const DWORD MM_Global = scc::VA(0x0141E8FC, 0x0141F9BC);
+const DWORD VT_FlashHudHunter = scc::VA(0x011B70E4, 0x011B730C);
 constexpr DWORD SLOT_HudUpdate = 0xD4;      // void __thiscall(hud, float dt)
 constexpr DWORD SLOT_HudInvoke = 0x38;      // __cdecl(hud, result*, FString* path, const char* fmt, ...)
-constexpr DWORD FN_HudUpdate = 0x00DB08E4;
-constexpr DWORD FN_HudInvoke = 0x008DF7FB;
-constexpr DWORD FN_StrCtor = 0x0040C571;    // FString(const char*), __thiscall, ret 4
-constexpr DWORD FN_StrDtor1 = 0x0040C431;   // ~FString (path, result+0x0C)
-constexpr DWORD FN_StrDtor2 = 0x0040C412;   // ~FString (result+0x20)
-constexpr DWORD STR_DisplayStatus = 0x011B731C;  // "_root.HunterDisplayStatus"
+const DWORD FN_HudUpdate = scc::VA(0x00DB08E4, 0x00DB085A);
+const DWORD FN_HudInvoke = scc::VA(0x008DF7FB, 0x008DFBF8);
+const DWORD FN_StrCtor = scc::VA(0x0040C571, 0x0040C7B3);    // FString(const char*), __thiscall, ret 4
+const DWORD FN_StrDtor1 = scc::VA(0x0040C431, 0x0040CB0B);   // ~FString (path, result+0x0C)
+const DWORD FN_StrDtor2 = scc::VA(0x0040C412, 0x0040CAEC);   // ~FString (result+0x20)
+const DWORD STR_DisplayStatus = scc::VA(0x011B731C, 0x011B7544);  // "_root.HunterDisplayStatus"
 constexpr DWORD HUD_Ready = 0x28;           // update does nothing while 0
 constexpr DWORD HUD_StatusShown = 0x70;     // HunterDisplayStatus(true) was sent
 constexpr DWORD HUD_Count = 0x80;           // enemies remaining (copied from mm+0x450 each frame)
@@ -111,10 +113,14 @@ constexpr DWORD HUD_PrevCount = 0x84;       // last frame's; a difference sends 
 constexpr DWORD HUD_HideRequest = 0x78;     // vanilla hides the panel while set
 constexpr DWORD HUD_ShowRequest = 0xB4;     // set on reset; the update then shows the panel
 
+// hex = the retail 1.04 bytes; ubiHex = the Ubisoft Connect bytes where they differ (call targets and
+// absolute addresses inside the instructions), null when they are the same.
 struct Sig {
     DWORD va;
     const char* hex;
     const char* what;
+    const char* ubiHex = nullptr;
+    const char* Hex() const { return ubiHex && scc::GameBuild() == scc::BUILD_UBI2015 ? ubiHex : hex; }
 };
 
 // "??" = wildcard.
@@ -122,21 +128,26 @@ const Sig kSigs[] = {
     {FN_Tick, "D9 44 24 04 56 FF 74 24 0C 8B F1 51 D9 1C 24 E8", "HunterMM::Tick"},
     {FN_CanOpenGates, "83 B9 50 04 00 00 00 7E 03 32 C0 C3 8A 81 98 03", "HunterMM::CanOpenGates"},
     {FN_HunterGate, "56 FF 74 24 08 8B F1 E8 95 D7 FF FF DD 86 D4 03", "HunterMM::OnGateSwitched"},
-    {FN_StealthGate, "56 8B F1 8B 4C 24 08 E8 18 A2 00 00 FF B0 88 04", "PureStealthMM::OnGateSwitched"},
+    {FN_StealthGate, "56 8B F1 8B 4C 24 08 E8 18 A2 00 00 FF B0 88 04", "PureStealthMM::OnGateSwitched",
+     "56 8B F1 8B 4C 24 08 E8 A7 A1 00 00 FF B0 88 04"},
     {FN_SetRemaining, "33 D2 8D 81 50 04 00 00 39 10 56 0F 9F C2 8B F2", "HunterMM::SetRemaining"},
-    {FN_CurrentBlackBox, "E8 CB 21 24 00 85 C0 74 0F E8 C2 21 24 00 8B 10", "GetCurrentBlackBox"},
+    {FN_CurrentBlackBox, "E8 CB 21 24 00 85 C0 74 0F E8 C2 21 24 00 8B 10", "GetCurrentBlackBox",
+     "E8 F0 1C 24 00 85 C0 74 0F E8 E7 1C 24 00 8B 10"},
     {FN_NextBlackBox, "55 8B EC 51 51 83 7D 08 FF 53 56 8B F1 75 08 E8", "MM::GetNextBlackBox"},
-    {FN_BlackBoxSpawner, "56 FF 74 24 08 8B F1 8B 8E 30 01 00 00 E8 9F 26", "MM::GetBlackBoxSpawner"},
-    {FN_LevelInfo, "E8 69 0F 01 00 85 C0 74 07 8B 80 B8 11 00 00 C3", "GetEchelonLevelInfo"},
-    {FN_PawnKill, "55 8B EC 81 EC BC 00 00 00 83 3D FC 21 3A 01 00", "AEPawn::Kill"},
+    {FN_BlackBoxSpawner, "56 FF 74 24 08 8B F1 8B 8E 30 01 00 00 E8 9F 26", "MM::GetBlackBoxSpawner",
+     "56 FF 74 24 08 8B F1 8B 8E 30 01 00 00 E8 D6 24"},
+    {FN_LevelInfo, "E8 69 0F 01 00 85 C0 74 07 8B 80 B8 11 00 00 C3", "GetEchelonLevelInfo",
+     "E8 65 0F 01 00 85 C0 74 07 8B 80 B8 11 00 00 C3"},
+    {FN_PawnKill, "55 8B EC 81 EC BC 00 00 00 83 3D FC 21 3A 01 00", "AEPawn::Kill",
+     "55 8B EC 81 EC BC 00 00 00 83 3D B8 32 3A 01 00"},
     {FN_SpawnerSetEnabled, "8D 81 8C 03 00 00 8B 10 33 54 24 04 83 E2 01 31", "ECoopSpawner::SetEnabled"},
     // Field offsets, confirmed by the instructions that use them:
-    {0x0055DE3E, "8B 81 B0 03 00 00 C3", "gate+0x3B0 target hold volume"},
-    {0x00551030, "FF B0 88 04 00 00", "hold volume+0x488 black box id"},
-    {0x006AD528, "8B 8E 8C 03 00 00 F6 C1 02", "spawner+0x38C bit1 detection reinforcements"},
-    {0x006AD537, "F7 80 90 03 00 00 00 00 10 00", "level info+0x390 alarm flag"},
-    {0x006AF0F5, "8D 8E 30 04 00 00 E8", "spawner+0x430 live pawn array"},
-    {0x004C23E3, "F6 83 58 0A 00 00 08", "pawn+0xA58 alive bit"},
+    {scc::VA(0x0055DE3E, 0x0055E50A), "8B 81 B0 03 00 00 C3", "gate+0x3B0 target hold volume"},
+    {scc::VA(0x00551030, 0x0055176D), "FF B0 88 04 00 00", "hold volume+0x488 black box id"},
+    {scc::VA(0x006AD528, 0x006AD7CC), "8B 8E 8C 03 00 00 F6 C1 02", "spawner+0x38C bit1 detection reinforcements"},
+    {scc::VA(0x006AD537, 0x006AD7DB), "F7 80 90 03 00 00 00 00 10 00", "level info+0x390 alarm flag"},
+    {scc::VA(0x006AF0F5, 0x006AF399), "8D 8E 30 04 00 00 E8", "spawner+0x430 live pawn array"},
+    {scc::VA(0x004C23E3, 0x004C27E0), "F6 83 58 0A 00 00 08", "pawn+0xA58 alive bit"},
 };
 
 // Multi-part areas. A mismatch only disables this part.
@@ -144,16 +155,18 @@ const Sig kPartSigs[] = {
     {FN_MultiPartFinished, "F6 81 E8 04 00 00 01 74 05 E9 C7 CA FF FF 81 89 8C 03 00 00 00 10 00 00", "MultiBBSpawner::PartFinished"},
     {FN_MultiReset, "56 57 8B F9 8D B7 8C 03 00 00 83 26 FD E8", "MultiBBSpawner::Reset"},
     {FN_ArrayRemove, "53 56 8B F1 8B 5E 04 57 33 FF 85 DB 7E 20 8B 06", "TArray::RemoveItem"},
-    {0x006ADFCC, "66 F7 86 8C 03 00 00 00 10 75 1C 39 9E 34 04 00 00 75 14 39 9E 90 03 00 00", "spawner finished when 0x1000 clear, no pawn, no pool"},
-    {0x006B096C, "80 BE 88 03 00 00 00", "spawner+0x388 state"},
+    {scc::VA(0x006ADFCC, 0x006AE270), "66 F7 86 8C 03 00 00 00 10 75 1C 39 9E 34 04 00 00 75 14 39 9E 90 03 00 00", "spawner finished when 0x1000 clear, no pawn, no pool"},
+    {scc::VA(0x006B096C, 0x006B0C10), "80 BE 88 03 00 00 00", "spawner+0x388 state"},
 };
 
 // Only needed for HideEnemyCountUnlessRequired.
 const Sig kHudSigs[] = {
     {FN_HudUpdate, "55 8B EC 83 EC 70 56 57 8B F1 33 FF 39 7E 28 0F", "FlashHudHunter::Update (hud+0x28 ready)"},
-    {0x00DB08F9, "39 BE B4 00 00 00 74 4A 39 7E 70 75 45 68 1C 73", "hud+0xB4 show request, +0x70 shown"},
-    {0x00DB0B26, "39 7E 78 74 4C 39 7E 70 74 47 68 1C 73 1B 01", "hud+0x78 hide, +0x70 shown"},
-    {0x00DB094B, "8B 86 80 00 00 00 3B 86 84 00 00 00", "hud+0x80 count vs +0x84 previous"},
+    {scc::VA(0x00DB08F9, 0x00DB086F), "39 BE B4 00 00 00 74 4A 39 7E 70 75 45 68 1C 73", "hud+0xB4 show request, +0x70 shown",
+     "39 BE B4 00 00 00 74 4A 39 7E 70 75 45 68 44 75"},
+    {scc::VA(0x00DB0B26, 0x00DB0A9C), "39 7E 78 74 4C 39 7E 70 74 47 68 1C 73 1B 01", "hud+0x78 hide, +0x70 shown",
+     "39 7E 78 74 4C 39 7E 70 74 47 68 44 75 1B 01"},
+    {scc::VA(0x00DB094B, 0x00DB08C1), "8B 86 80 00 00 00 3B 86 84 00 00 00", "hud+0x80 count vs +0x84 previous"},
     {FN_HudInvoke, "55 8B EC 83 EC 34 56 8B 75 0C 8B CE E8", "FlashHud::Invoke"},
     {FN_StrCtor, "33 C0 56 8B F1 57 8B 7C 24 0C 89 46 04 89 46 08", "FString(const char*)"},
     {FN_StrDtor1, "56 8B F1 33 C0 39 46 08 89 46 04 74 0A 6A 01 89", "~FString (1)"},
@@ -614,7 +627,7 @@ void InstallHud() {
     if (g_hudTried) return;
     g_hudTried = true;
     for (const Sig& s : kHudSigs) {
-        if (!CheckBytes(s.va, s.hex)) {
+        if (!CheckBytes(s.va, s.Hex())) {
             Log("Signature mismatch at %08lX (%s); HUD left unchanged", s.va, s.what);
             return;
         }
@@ -634,7 +647,7 @@ void InstallParts() {
     if (g_partTried) return;
     g_partTried = true;
     for (const Sig& s : kPartSigs) {
-        if (!CheckBytes(s.va, s.hex)) {
+        if (!CheckBytes(s.va, s.Hex())) {
             Log("Signature mismatch at %08lX (%s); multi-part areas left unchanged", s.va, s.what);
             return;
         }
@@ -663,13 +676,17 @@ int g_verified = -1;  // -1 not checked, 0 mismatch, 1 ok
 bool Verify() {
     if (g_verified >= 0) return g_verified == 1;
     g_verified = 0;
+    if (scc::GameBuild() == scc::BUILD_UNKNOWN) {
+        Log("Not available on this Conviction_game.exe build (%s); disabled", scc::BuildName(scc::GameBuild()));
+        return false;
+    }
     if (GetModuleHandleA(nullptr) != reinterpret_cast<HMODULE>(0x400000)) {
         Log("Unexpected image base; disabled");
         return false;
     }
     bool ok = true;
     for (const Sig& s : kSigs) {
-        if (!CheckBytes(s.va, s.hex)) {
+        if (!CheckBytes(s.va, s.Hex())) {
             Log("Signature mismatch at %08lX (%s)", s.va, s.what);
             ok = false;
         }
@@ -735,6 +752,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         g_log = OpenLog(g_dir, "ConvictionNoKill");
     }
     LogSettings("ConvictionNoKill loaded");
+    Log("Game build: %s", scc::BuildName(scc::GameBuild()));
     if (!g_cfg.hunter && !g_cfg.infiltration) return TRUE;
     if (Install())
         Log("Hooks installed");

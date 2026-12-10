@@ -120,7 +120,7 @@ struct Sig {
     const char* hex;
     const char* what;
     const char* ubiHex = nullptr;
-    const char* Hex() const { return ubiHex && scc::GameBuild() == scc::BUILD_UBI2015 ? ubiHex : hex; }
+    const char* Hex() const { return ubiHex && scc::UbiLayout() ? ubiHex : hex; }
 };
 
 // "??" = wildcard.
@@ -606,6 +606,7 @@ void __fastcall Hook_HudUpdate(BYTE* hud, void* edx, float dt) {
 // Install
 // ---------------------------------------------------------------------------------------------
 bool PatchSlot(DWORD vt, DWORD slot, DWORD expected, void* repl) {
+    if (!vt || !expected) return false;
     auto p = reinterpret_cast<DWORD*>(vt + slot);
     if (*p != expected) {
         Log("vtable %08lX+%lX holds %08lX, expected %08lX", vt, slot, *p, expected);
@@ -646,6 +647,7 @@ bool g_partTried = false;
 void InstallParts() {
     if (g_partTried) return;
     g_partTried = true;
+    if (!VT_MultiBBHunterSpawner) { Log("Multi-part spawner is unmapped; multi-part areas left unchanged"); return; }
     for (const Sig& s : kPartSigs) {
         if (!CheckBytes(s.va, s.Hex())) {
             Log("Signature mismatch at %08lX (%s); multi-part areas left unchanged", s.va, s.what);
@@ -685,6 +687,10 @@ bool Verify() {
         return false;
     }
     bool ok = true;
+    if (!VT_HunterMM || !VT_StealthMM) {
+        Log("Match manager vtable is unmapped on this build; not installed");
+        return false;
+    }
     for (const Sig& s : kSigs) {
         if (!CheckBytes(s.va, s.Hex())) {
             Log("Signature mismatch at %08lX (%s)", s.va, s.what);
